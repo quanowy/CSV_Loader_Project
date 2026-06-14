@@ -1,6 +1,11 @@
-QT += widgets
+QT += core gui widgets network sql
 
-CONFIG += c++17
+CONFIG += c++11
+
+lessThan(QT_MAJOR_VERSION, 5): error("The project requires Qt 5.")
+
+TARGET = CSV_Loader_Project
+TEMPLATE = app
 
 # You can make your code fail to compile if it uses deprecated APIs.
 # In order to do so, uncomment the following line.
@@ -13,7 +18,8 @@ SOURCES += \
 
 HEADERS += \
     dataloader.h \
-    dbwriter.h
+    dbwriter.h \
+    tableregistrator.h
 
 FORMS += \
     dataloader.ui \
