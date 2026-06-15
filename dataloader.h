@@ -3,6 +3,9 @@
 
 #include <QMainWindow>
 #include <QStandardItemModel>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTimer>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -20,9 +23,14 @@ public:
 
 private slots:
     void on_btnSelectFile_clicked();
+    void onReadyRead();
+    void onRetryTimeout();
 
 private:
     Ui::DataLoader *ui;
     QStandardItemModel *m_model;
+    QTcpSocket *m_socket;
+    QTimer *m_retryTimer;
+    int m_retryCount;
 };
 #endif // DATALOADER_H

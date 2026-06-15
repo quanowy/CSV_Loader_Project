@@ -2,6 +2,7 @@
 #include "ui_dbwriter.h"
 #include <QSqlError>
 #include <QDebug>
+#include <QHostAddress>
 
 DBWriter::DBWriter(QWidget *parent)
     : QMainWindow(parent)
@@ -11,7 +12,9 @@ DBWriter::DBWriter(QWidget *parent)
 {
     ui->setupUi(this);
     connect(m_server, &QTcpServer::newConnection, this, &DBWriter::onNewConnection);
-    m_server->listen(QHostAddress::LocalHost, 1234);
+    if (m_server->listen(QHostAddress::LocalHost, 1234)) {
+        qDebug() << "Server started on port 1234";
+    }
 
     if (connectToDB()) {
         initTableRegistry();
@@ -38,6 +41,20 @@ bool DBWriter::connectToDB()
 
     qDebug() << "Database connected successfully";
     return true;
+}
+
+
+void DBWriter::onNewConnection() {
+    m_clientSocket = m_server->nextPendingConnection();
+    connect(m_clientSocket, &QTcpSocket::readyRead, this, &DBWriter::onReadyRead);
+}
+
+void DBWriter::onReadyRead() {
+    if (!m_clientSocket) return;
+    QByteArray data = m_clientSocket->readAll();
+    if (data == "PING") {
+        m_clientSocket->write("OK");
+    }
 }
 
 void DBWriter::initTableRegistry()
@@ -131,17 +148,4 @@ void DBWriter::initTableRegistry()
         reg.addField("a1ExitTime z", FieldType::Double);
         reg.createIfNotExists();
     };
-}
-
-void DBWriter::onNewConnection() {
-    m_clientSocket = m_server->nextPendingConnection();
-    connect(m_clientSocket, &QTcpSocket::readyRead, this, &DBWriter::onReadyRead);
-}
-
-void DBWriter::onReadyRead() {
-    if (!m_clientSocket) return;
-    QByteArray data = m_clientSocket->readAll();
-    if (data == "PING") {
-        m_clientSocket->write("OK");
-    }
 }
