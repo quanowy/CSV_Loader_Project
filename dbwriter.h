@@ -26,6 +26,7 @@ public:
 private slots:
     void onNewConnection();
     void onReadyRead();
+    void on_btnCheckDB_clicked();
 
 private:
     Ui::DBWriter *ui;
@@ -36,6 +37,7 @@ private:
     bool connectToDB();
     void initTableRegistry();
     QByteArray m_buffer;
+    void logMessage(const QString &msg);
 };
 
 #endif // DBWRITER_H

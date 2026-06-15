@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QSqlQuery>
 #include <QDataStream>
+#include <QDateTime>
 
 DBWriter::DBWriter(QWidget *parent)
     : QMainWindow(parent)
@@ -40,11 +41,10 @@ bool DBWriter::connectToDB()
     db.setPassword("postgres");
 
     if (!db.open()) {
-        qDebug() << db.lastError().text();
+        logMessage("Ошибка БД: " + db.lastError().text());
         return false;
     }
-
-    qDebug() << "Database connected successfully";
+    logMessage("Успешное подключение к PostgreSQL (testdb)");
     return true;
 }
 
@@ -53,6 +53,7 @@ void DBWriter::onNewConnection() {
     m_clientSocket = m_server->nextPendingConnection();
     connect(m_clientSocket, &QTcpSocket::readyRead, this, &DBWriter::onReadyRead);
 }
+
 
 void DBWriter::onReadyRead() {
     if (!m_clientSocket) return;
@@ -74,6 +75,7 @@ void DBWriter::onReadyRead() {
         m_buffer.remove(0, pos);
 
         if (jsonData == "PING") {
+            logMessage("Запрос PING от DataLoader");
             QByteArray block;
             QDataStream out(&block, QIODevice::WriteOnly);
             out.setVersion(QDataStream::Qt_5_15);
@@ -88,12 +90,17 @@ void DBWriter::onReadyRead() {
         QJsonObject root = doc.object();
         if (root["type"].toString() == "UPLOAD") {
             QString tableName = root["table"].toString();
+            logMessage("Получение данных для таблицы: " + tableName);
+
             if (tableRegistry.contains(tableName)) {
                 tableRegistry[tableName]();
             }
 
             QJsonArray dataArray = root["data"].toArray();
-            if (dataArray.isEmpty()) return;
+            if (dataArray.isEmpty()) {
+                logMessage("Массив данных пуст");
+                return;
+            }
 
             QStringList columns = dataArray[0].toObject().keys();
             QStringList placeholders;
@@ -112,11 +119,8 @@ void DBWriter::onReadyRead() {
 
             for (int i = 0; i < dataArray.size(); ++i) {
                 QJsonObject row = dataArray[i].toObject();
-
                 for (const QString &col : columns) {
                     QString valStr = row[col].toString();
-
-
                     if (valStr.contains("e") || valStr.contains("E")) {
                         query.addBindValue(valStr.toDouble());
                     } else {
@@ -125,7 +129,7 @@ void DBWriter::onReadyRead() {
                 }
 
                 if (!query.exec()) {
-                    qDebug() << "SQL Error at row" << i << ":" << query.lastError().text();
+                    logMessage("Ошибка SQL: " + query.lastError().text());
                     success = false;
                     break;
                 }
@@ -137,13 +141,30 @@ void DBWriter::onReadyRead() {
                 out.setVersion(QDataStream::Qt_5_15);
                 out << QByteArray("OK");
                 m_clientSocket->write(block);
-                qDebug() << "Successfully saved" << dataArray.size() << "rows to" << tableName;
+                logMessage("Запись завершена. Строк: " + QString::number(dataArray.size()));
             } else {
                 db.rollback();
+                logMessage("Транзакция отменена");
             }
         }
     }
 }
+
+void DBWriter::logMessage(const QString &msg) {
+    ui->txtLog->append(QDateTime::currentDateTime().toString("hh:mm:ss") + " - " + msg);
+}
+
+void DBWriter::on_btnCheckDB_clicked() {
+    if (db.isOpen()) {
+        logMessage("Соединение активно");
+    } else {
+        connectToDB();
+    }
+}
+
+
+
+
 void DBWriter::initTableRegistry()
 {
     tableRegistry["kadr_2_7"] = [this]() {
