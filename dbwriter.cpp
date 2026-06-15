@@ -3,6 +3,11 @@
 #include <QSqlError>
 #include <QDebug>
 #include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QSqlQuery>
+#include <QDataStream>
 
 DBWriter::DBWriter(QWidget *parent)
     : QMainWindow(parent)
@@ -51,12 +56,94 @@ void DBWriter::onNewConnection() {
 
 void DBWriter::onReadyRead() {
     if (!m_clientSocket) return;
-    QByteArray data = m_clientSocket->readAll();
-    if (data == "PING") {
-        m_clientSocket->write("OK");
+
+    m_buffer.append(m_clientSocket->readAll());
+
+    while (true) {
+        QDataStream in(&m_buffer, QIODevice::ReadOnly);
+        in.setVersion(QDataStream::Qt_5_15);
+
+        if (m_buffer.size() < sizeof(quint32)) break;
+
+        QByteArray jsonData;
+        in >> jsonData;
+
+        if (in.status() != QDataStream::Ok) break;
+
+        int pos = in.device()->pos();
+        m_buffer.remove(0, pos);
+
+        if (jsonData == "PING") {
+            QByteArray block;
+            QDataStream out(&block, QIODevice::WriteOnly);
+            out.setVersion(QDataStream::Qt_5_15);
+            out << QByteArray("OK");
+            m_clientSocket->write(block);
+            continue;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(jsonData);
+        if (doc.isNull()) continue;
+
+        QJsonObject root = doc.object();
+        if (root["type"].toString() == "UPLOAD") {
+            QString tableName = root["table"].toString();
+            if (tableRegistry.contains(tableName)) {
+                tableRegistry[tableName]();
+            }
+
+            QJsonArray dataArray = root["data"].toArray();
+            if (dataArray.isEmpty()) return;
+
+            QStringList columns = dataArray[0].toObject().keys();
+            QStringList placeholders;
+            for(int i = 0; i < columns.size(); ++i) placeholders << "?";
+
+            QString sql = QString("INSERT INTO \"%1\" (\"%2\") VALUES (%3)")
+                              .arg(tableName)
+                              .arg(columns.join("\",\""))
+                              .arg(placeholders.join(","));
+
+            QSqlQuery query;
+            query.prepare(sql);
+
+            db.transaction();
+            bool success = true;
+
+            for (int i = 0; i < dataArray.size(); ++i) {
+                QJsonObject row = dataArray[i].toObject();
+
+                for (const QString &col : columns) {
+                    QString valStr = row[col].toString();
+
+
+                    if (valStr.contains("e") || valStr.contains("E")) {
+                        query.addBindValue(valStr.toDouble());
+                    } else {
+                        query.addBindValue(valStr);
+                    }
+                }
+
+                if (!query.exec()) {
+                    qDebug() << "SQL Error at row" << i << ":" << query.lastError().text();
+                    success = false;
+                    break;
+                }
+            }
+
+            if (success && db.commit()) {
+                QByteArray block;
+                QDataStream out(&block, QIODevice::WriteOnly);
+                out.setVersion(QDataStream::Qt_5_15);
+                out << QByteArray("OK");
+                m_clientSocket->write(block);
+                qDebug() << "Successfully saved" << dataArray.size() << "rows to" << tableName;
+            } else {
+                db.rollback();
+            }
+        }
     }
 }
-
 void DBWriter::initTableRegistry()
 {
     tableRegistry["kadr_2_7"] = [this]() {

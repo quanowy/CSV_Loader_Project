@@ -35,6 +35,7 @@ private:
     QTcpSocket *m_clientSocket;
     bool connectToDB();
     void initTableRegistry();
+    QByteArray m_buffer;
 };
 
 #endif // DBWRITER_H

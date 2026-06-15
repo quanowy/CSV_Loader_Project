@@ -15,6 +15,9 @@
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QGridLayout" name="gridLayout">
+    <item row="1" column="0">
+     <widget class="QTableView" name="tableView"/>
+    </item>
     <item row="0" column="0">
      <widget class="QPushButton" name="btnSelectFile">
       <property name="text">
@@ -22,8 +25,12 @@
       </property>
      </widget>
     </item>
-    <item row="1" column="0">
-     <widget class="QTableView" name="tableView"/>
+    <item row="2" column="0">
+     <widget class="QPushButton" name="btnSend">
+      <property name="text">
+       <string>Отправить в БД</string>
+      </property>
+     </widget>
     </item>
    </layout>
   </widget>
