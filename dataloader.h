@@ -2,6 +2,7 @@
 #define DATALOADER_H
 
 #include <QMainWindow>
+#include <QStandardItemModel>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -17,7 +18,11 @@ public:
     explicit DataLoader(QWidget *parent = nullptr);
     ~DataLoader() override;
 
+private slots:
+    void on_btnSelectFile_clicked();
+
 private:
     Ui::DataLoader *ui;
+    QStandardItemModel *m_model;
 };
 #endif // DATALOADER_H

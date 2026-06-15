@@ -223,6 +223,7 @@ Makefile: ../../CSV_Loader_Project.pro ../../../../qt/5.15.2/mingw81_64/mkspecs/
 		../../../../qt/5.15.2/mingw81_64/mkspecs/features/qt_config.prf \
 		../../../../qt/5.15.2/mingw81_64/mkspecs/win32-g++/qmake.conf \
 		../../../../qt/5.15.2/mingw81_64/mkspecs/features/spec_post.prf \
+		.qmake.stash \
 		../../../../qt/5.15.2/mingw81_64/mkspecs/features/exclusive_builds.prf \
 		../../../../qt/5.15.2/mingw81_64/mkspecs/features/toolchain.prf \
 		../../../../qt/5.15.2/mingw81_64/mkspecs/features/default_pre.prf \
@@ -253,7 +254,6 @@ Makefile: ../../CSV_Loader_Project.pro ../../../../qt/5.15.2/mingw81_64/mkspecs/
 		../../../../qt/5.15.2/mingw81_64/lib/Qt5Sql.prl \
 		../../../../qt/5.15.2/mingw81_64/lib/Qt5Core.prl \
 		../../../../qt/5.15.2/mingw81_64/lib/qtmain.prl \
-		.qmake.stash \
 		../../../../qt/5.15.2/mingw81_64/mkspecs/features/build_pass.prf
 	$(QMAKE) -o Makefile ..\..\CSV_Loader_Project.pro -spec win32-g++ "CONFIG+=debug" "CONFIG+=qml_debug"
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/spec_pre.prf:
@@ -409,6 +409,7 @@ Makefile: ../../CSV_Loader_Project.pro ../../../../qt/5.15.2/mingw81_64/mkspecs/
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/qt_config.prf:
 ../../../../qt/5.15.2/mingw81_64/mkspecs/win32-g++/qmake.conf:
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/spec_post.prf:
+.qmake.stash:
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/exclusive_builds.prf:
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/toolchain.prf:
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/default_pre.prf:
@@ -439,7 +440,6 @@ Makefile: ../../CSV_Loader_Project.pro ../../../../qt/5.15.2/mingw81_64/mkspecs/
 ../../../../qt/5.15.2/mingw81_64/lib/Qt5Sql.prl:
 ../../../../qt/5.15.2/mingw81_64/lib/Qt5Core.prl:
 ../../../../qt/5.15.2/mingw81_64/lib/qtmain.prl:
-.qmake.stash:
 ../../../../qt/5.15.2/mingw81_64/mkspecs/features/build_pass.prf:
 qmake: FORCE
 	@$(QMAKE) -o Makefile ..\..\CSV_Loader_Project.pro -spec win32-g++ "CONFIG+=debug" "CONFIG+=qml_debug"
