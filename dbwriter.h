@@ -3,7 +3,11 @@
 
 #include <QMainWindow>
 #include <QSqlDatabase>
-
+#include <QMap>
+#include <functional>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include "tableregistrator.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -19,10 +23,18 @@ public:
     explicit DBWriter(QWidget *parent = nullptr);
     ~DBWriter();
 
+private slots:
+    void onNewConnection();
+    void onReadyRead();
+
 private:
     Ui::DBWriter *ui;
     QSqlDatabase db;
+    QMap<QString, std::function<void()>> tableRegistry;
+    QTcpServer *m_server;
+    QTcpSocket *m_clientSocket;
     bool connectToDB();
+    void initTableRegistry();
 };
 
 #endif // DBWRITER_H

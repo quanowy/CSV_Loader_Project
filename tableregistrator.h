@@ -38,7 +38,7 @@ public:
 
         QString sql = QString("CREATE TABLE IF NOT EXISTS %1 (").arg(m_tableName);
         for (int i = 0; i < m_fields.size(); ++i) {
-            sql += m_fields[i].name + " ";
+            sql += "\"" + m_fields[i].name + "\" ";
             switch (m_fields[i].type) {
             case FieldType::Int64:  sql += "BIGINT"; break;
             case FieldType::String: sql += "TEXT"; break;
