@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QDataStream>
+#include <QMessageBox>
 
 DataLoader::DataLoader(QWidget *parent)
     : QMainWindow(parent)
@@ -18,6 +19,7 @@ DataLoader::DataLoader(QWidget *parent)
     , m_socket(new QTcpSocket(this))
     , m_retryTimer(new QTimer(this))
     , m_retryCount(0)
+
 {
     ui->setupUi(this);
     ui->tableView->setModel(m_model);
@@ -30,6 +32,11 @@ DataLoader::DataLoader(QWidget *parent)
 
     m_socket->connectToHost("localhost", 1234);
     m_retryTimer->start(2000);
+
+    m_exportModel = new QStandardItemModel(this);
+    ui->exportTableView->setModel(m_exportModel);
+    ui->exportTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    ui->exportTableView->setAlternatingRowColors(true);
 }
 
 DataLoader::~DataLoader()
@@ -42,15 +49,57 @@ void DataLoader::onReadyRead() {
     in.setVersion(QDataStream::Qt_5_15);
 
     while (true) {
-        if (m_socket->bytesAvailable() < sizeof(quint32)) break;
-
-        QByteArray response;
-        in >> response;
-
-        if (response == "OK") {
+        in.startTransaction();
+        
+        QByteArray type;
+        in >> type; 
+        
+        if (!in.commitTransaction()) {
+            break; 
+        }
+        
+        
+        if (type == "OK") {
+        
             m_retryTimer->stop();
             m_retryCount = 0;
-            qDebug() << "Server confirmed: OK";
+            qDebug() << "Сервер подтвердил получение: OK";
+        }
+        // Замените блок обработки CSV_DATA в dataloader.cpp:
+        else if (type == "CSV_DATA") {
+            QByteArray csvData;
+            in >> csvData;
+
+            QString fullText = QString::fromUtf8(csvData);
+            // Используем флаг Qt::SkipEmptyParts для совместимости
+            QStringList lines = fullText.split("\n", Qt::SkipEmptyParts);
+
+            if (lines.isEmpty()) return;
+
+            m_exportModel->clear();
+
+            for (int i = 0; i < lines.size(); ++i) {
+                QStringList fields = lines[i].split(";");
+                if (i == 0) {
+                    m_exportModel->setHorizontalHeaderLabels(fields);
+                } else {
+                    QList<QStandardItem*> items;
+                    for (const QString& field : fields) {
+                        items.append(new QStandardItem(field.trimmed()));
+                    }
+                    m_exportModel->appendRow(items);
+                }
+            }
+
+            // Сохранение в файл (тот же код, что был ранее)
+            QString savePath = QFileDialog::getSaveFileName(this, "Сохранить CSV", "", "CSV Files (*.csv)");
+            if (!savePath.isEmpty()) {
+                QFile file(savePath);
+                if (file.open(QIODevice::WriteOnly)) {
+                    file.write(csvData);
+                    file.close();
+                }
+            }
         }
     }
 }
@@ -133,5 +182,25 @@ void DataLoader::on_btnSend_clicked() {
     out.setVersion(QDataStream::Qt_5_15);
     out << jsonData;
 
+    m_socket->write(block);
+}
+
+void DataLoader::on_btnRequest_clicked() {
+    QString table = ui->lineTableName->text().trimmed();
+
+    if (table.isEmpty()) {
+        QMessageBox::warning(this, "Внимание", "Введите имя таблицы для экспорта");
+        return;
+    }
+
+    QJsonObject root;
+    root.insert("type", "EXPORT");
+    root.insert("table", table);
+
+    QByteArray block;
+    QDataStream out(&block, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_5_15);
+    out << QByteArray("EXPORT");
+    out << QJsonDocument(root).toJson();
     m_socket->write(block);
 }

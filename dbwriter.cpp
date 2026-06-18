@@ -97,10 +97,8 @@ void DBWriter::onReadyRead() {
             }
 
             QJsonArray dataArray = root["data"].toArray();
-            if (dataArray.isEmpty()) {
-                logMessage("Массив данных пуст");
-                return;
-            }
+            if (dataArray.isEmpty()) return;
+
 
             QStringList columns = dataArray[0].toObject().keys();
             QStringList placeholders;
@@ -111,8 +109,13 @@ void DBWriter::onReadyRead() {
                               .arg(columns.join("\",\""))
                               .arg(placeholders.join(","));
 
-            QSqlQuery query;
-            query.prepare(sql);
+
+            QSqlQuery query(db);
+
+            if (!query.prepare(sql)) {
+                logMessage("Ошибка подготовки запроса: " + query.lastError().text());
+                return;
+            }
 
             db.transaction();
             bool success = true;
@@ -128,8 +131,9 @@ void DBWriter::onReadyRead() {
                     }
                 }
 
+
                 if (!query.exec()) {
-                    logMessage("Ошибка SQL: " + query.lastError().text());
+                    logMessage("Ошибка в строке " + QString::number(i) + ": " + query.lastError().text());
                     success = false;
                     break;
                 }
@@ -141,18 +145,76 @@ void DBWriter::onReadyRead() {
                 out.setVersion(QDataStream::Qt_5_15);
                 out << QByteArray("OK");
                 m_clientSocket->write(block);
-                logMessage("Запись завершена. Строк: " + QString::number(dataArray.size()));
+                logMessage("Транзакция завершена. Успешно сохранено строк: " + QString::number(dataArray.size()));
             } else {
                 db.rollback();
-                logMessage("Транзакция отменена");
+                logMessage("Транзакция отменена из-за ошибок");
             }
         }
+
+        if (root["type"].toString() == "EXPORT") {
+            QString tableName = root["table"].toString();
+            logMessage("Экспорт таблицы: " + tableName);
+
+            // 1. Получаем список колонок
+            QStringList columns;
+            QSqlQuery colQuery(db);
+            // ВАЖНО: имя таблицы в базе может быть в нижнем регистре
+            colQuery.prepare("SELECT column_name FROM information_schema.columns "
+                             "WHERE table_name = :table ORDER BY ordinal_position");
+            colQuery.bindValue(":table", tableName.toLower()); // Попробуем привести к нижнему регистру
+
+            if (colQuery.exec()) {
+                while (colQuery.next()) {
+                    columns << colQuery.value(0).toString();
+                }
+            }
+
+            if (columns.isEmpty()) {
+                logMessage("Ошибка: Колонки для " + tableName + " не найдены в метаданных.");
+                continue;
+            }
+
+            logMessage("Найдено колонок: " + QString::number(columns.size()));
+
+            // 2. Формируем CSV
+            QString csvContent = columns.join(";") + "\n";
+            QSqlQuery dataQuery(db);
+            if (dataQuery.exec(QString("SELECT * FROM \"%1\"").arg(tableName))) {
+                int rowCount = 0;
+                while (dataQuery.next()) {
+                    QStringList row;
+                    for (int i = 0; i < columns.size(); ++i) {
+                        row << dataQuery.value(i).toString();
+                    }
+                    csvContent += row.join(";") + "\n";
+                    rowCount++;
+                }
+
+                // 3. Отправка
+                QByteArray block;
+                QDataStream out(&block, QIODevice::WriteOnly);
+                out.setVersion(QDataStream::Qt_5_15);
+
+                // Отправляем маркер типа и данные
+                out << QByteArray("CSV_DATA");
+                out << csvContent.toUtf8();
+
+                m_clientSocket->write(block);
+                logMessage("Экспорт завершен. Отправлено строк: " + QString::number(rowCount));
+            } else {
+                logMessage("Ошибка SELECT: " + dataQuery.lastError().text());
+            }
+        }
+
     }
 }
+
 
 void DBWriter::logMessage(const QString &msg) {
     ui->txtLog->append(QDateTime::currentDateTime().toString("hh:mm:ss") + " - " + msg);
 }
+
 
 void DBWriter::on_btnCheckDB_clicked() {
     if (db.isOpen()) {

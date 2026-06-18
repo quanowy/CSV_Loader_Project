@@ -29,10 +29,12 @@ private slots:
     void onReadyRead();
     void onRetryTimeout();
     void on_btnSend_clicked();
+    void on_btnRequest_clicked();
 
 private:
     Ui::DataLoader *ui;
     QStandardItemModel *m_model;
+    QStandardItemModel *m_exportModel;
     QTcpSocket *m_socket;
     QTimer *m_retryTimer;
     int m_retryCount;

@@ -15,8 +15,22 @@
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QGridLayout" name="gridLayout">
-    <item row="1" column="0">
+    <item row="2" column="0">
      <widget class="QTableView" name="tableView"/>
+    </item>
+    <item row="3" column="0">
+     <widget class="QPushButton" name="btnSend">
+      <property name="text">
+       <string>Отправить в БД</string>
+      </property>
+     </widget>
+    </item>
+    <item row="7" column="0">
+     <widget class="QPushButton" name="btnRequest">
+      <property name="text">
+       <string>Запросить CSV</string>
+      </property>
+     </widget>
     </item>
     <item row="0" column="0">
      <widget class="QPushButton" name="btnSelectFile">
@@ -25,12 +39,11 @@
       </property>
      </widget>
     </item>
-    <item row="2" column="0">
-     <widget class="QPushButton" name="btnSend">
-      <property name="text">
-       <string>Отправить в БД</string>
-      </property>
-     </widget>
+    <item row="5" column="0">
+     <widget class="QLineEdit" name="lineTableName"/>
+    </item>
+    <item row="6" column="0">
+     <widget class="QTableView" name="exportTableView"/>
     </item>
    </layout>
   </widget>
