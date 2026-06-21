@@ -41,3 +41,4 @@ private:
 };
 
 #endif // DBWRITER_H
+

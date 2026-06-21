@@ -11,9 +11,12 @@
 
 #include <QtCore/QVariant>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QGridLayout>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMenuBar>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QTextEdit>
 #include <QtWidgets/QWidget>
 
 QT_BEGIN_NAMESPACE
@@ -22,6 +25,9 @@ class Ui_DBWriter
 {
 public:
     QWidget *centralwidget;
+    QGridLayout *gridLayout;
+    QTextEdit *txtLog;
+    QPushButton *btnCheckDB;
     QMenuBar *menubar;
     QStatusBar *statusbar;
 
@@ -32,6 +38,18 @@ public:
         DBWriter->resize(800, 600);
         centralwidget = new QWidget(DBWriter);
         centralwidget->setObjectName(QString::fromUtf8("centralwidget"));
+        gridLayout = new QGridLayout(centralwidget);
+        gridLayout->setObjectName(QString::fromUtf8("gridLayout"));
+        txtLog = new QTextEdit(centralwidget);
+        txtLog->setObjectName(QString::fromUtf8("txtLog"));
+
+        gridLayout->addWidget(txtLog, 0, 0, 1, 1);
+
+        btnCheckDB = new QPushButton(centralwidget);
+        btnCheckDB->setObjectName(QString::fromUtf8("btnCheckDB"));
+
+        gridLayout->addWidget(btnCheckDB, 1, 0, 1, 1);
+
         DBWriter->setCentralWidget(centralwidget);
         menubar = new QMenuBar(DBWriter);
         menubar->setObjectName(QString::fromUtf8("menubar"));
@@ -49,6 +67,7 @@ public:
     void retranslateUi(QMainWindow *DBWriter)
     {
         DBWriter->setWindowTitle(QCoreApplication::translate("DBWriter", "MainWindow", nullptr));
+        btnCheckDB->setText(QCoreApplication::translate("DBWriter", "\320\237\321\200\320\276\320\262\320\265\321\200\320\270\321\202\321\214 \321\201\320\276\320\265\320\264\320\270\320\275\320\265\320\275\320\270\320\265 \321\201 \320\221\320\224", nullptr));
     } // retranslateUi
 
 };

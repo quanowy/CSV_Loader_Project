@@ -7,6 +7,14 @@
 #include <QSqlError>
 #include <QDebug>
 
+enum MessageType {
+    MsgPing = 0,
+    MsgOk = 1,
+    MsgUpload = 2,
+    MsgExport = 3,
+    MsgCsvData = 4
+};
+
 enum class FieldType {
     Int64,
     String,
@@ -57,5 +65,7 @@ public:
         return true;
     }
 };
+
+
 
 #endif // TABLEREGISTRATOR_H

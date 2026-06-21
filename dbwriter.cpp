@@ -10,6 +10,7 @@
 #include <QDataStream>
 #include <QDateTime>
 
+
 DBWriter::DBWriter(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::DBWriter)
@@ -52,163 +53,159 @@ bool DBWriter::connectToDB()
 void DBWriter::onNewConnection() {
     m_clientSocket = m_server->nextPendingConnection();
     connect(m_clientSocket, &QTcpSocket::readyRead, this, &DBWriter::onReadyRead);
+    connect(m_clientSocket, &QTcpSocket::disconnected, [this](){
+        logMessage("Клиент отключился");
+    });
+    logMessage("Клиент подключился к серверу");
 }
 
-
 void DBWriter::onReadyRead() {
-    if (!m_clientSocket) return;
+    QTcpSocket* socket = qobject_cast<QTcpSocket*>(sender());
+    if (!socket) socket = m_clientSocket;
+    if (!socket) return;
 
-    m_buffer.append(m_clientSocket->readAll());
+    QDataStream in(socket);
+    in.setVersion(QDataStream::Qt_5_15);
 
     while (true) {
-        QDataStream in(&m_buffer, QIODevice::ReadOnly);
-        in.setVersion(QDataStream::Qt_5_15);
+        in.startTransaction();
 
-        if (m_buffer.size() < sizeof(quint32)) break;
+        int type = -1;
+        in >> type;
+
+        if (in.status() != QDataStream::Ok) {
+            in.rollbackTransaction();
+            break;
+        }
+
+        if (type == MsgPing) {
+            if (!in.commitTransaction()) break;
+            logMessage("Запрос PING от DataLoader");
+
+            QByteArray block;
+            QDataStream out(&block, QIODevice::WriteOnly);
+            out.setVersion(QDataStream::Qt_5_15);
+            out << (int)MsgOk;
+
+            socket->write(block);
+            socket->flush();
+            continue;
+        }
 
         QByteArray jsonData;
         in >> jsonData;
 
-        if (in.status() != QDataStream::Ok) break;
-
-        int pos = in.device()->pos();
-        m_buffer.remove(0, pos);
-
-        if (jsonData == "PING") {
-            logMessage("Запрос PING от DataLoader");
-            QByteArray block;
-            QDataStream out(&block, QIODevice::WriteOnly);
-            out.setVersion(QDataStream::Qt_5_15);
-            out << QByteArray("OK");
-            m_clientSocket->write(block);
-            continue;
+        if (!in.commitTransaction()) {
+            break;
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(jsonData);
-        if (doc.isNull()) continue;
+        if (doc.isNull()) {
+            logMessage("Ошибка: Получен некорректный JSON");
+            continue;
+        }
 
         QJsonObject root = doc.object();
-        if (root["type"].toString() == "UPLOAD") {
-            QString tableName = root["table"].toString();
-            logMessage("Получение данных для таблицы: " + tableName);
+        QString tableName = root["table"].toString();
+
+        if (type == MsgUpload) {
+            logMessage("Загрузка данных в таблицу: " + tableName);
 
             if (tableRegistry.contains(tableName)) {
                 tableRegistry[tableName]();
             }
 
             QJsonArray dataArray = root["data"].toArray();
-            if (dataArray.isEmpty()) return;
-
+            if (dataArray.isEmpty()) {
+                logMessage("Ошибка: Данные в JSON пусты");
+                continue;
+            }
 
             QStringList columns = dataArray[0].toObject().keys();
             QStringList placeholders;
             for(int i = 0; i < columns.size(); ++i) placeholders << "?";
 
-            QString sql = QString("INSERT INTO \"%1\" (\"%2\") VALUES (%3)")
+            QSqlQuery query(db);
+            query.prepare(QString("INSERT INTO \"%1\" (\"%2\") VALUES (%3)")
                               .arg(tableName)
                               .arg(columns.join("\",\""))
-                              .arg(placeholders.join(","));
-
-
-            QSqlQuery query(db);
-
-            if (!query.prepare(sql)) {
-                logMessage("Ошибка подготовки запроса: " + query.lastError().text());
-                return;
-            }
+                              .arg(placeholders.join(",")));
 
             db.transaction();
-            bool success = true;
-
+            bool ok = true;
             for (int i = 0; i < dataArray.size(); ++i) {
                 QJsonObject row = dataArray[i].toObject();
                 for (const QString &col : columns) {
-                    QString valStr = row[col].toString();
-                    if (valStr.contains("e") || valStr.contains("E")) {
-                        query.addBindValue(valStr.toDouble());
-                    } else {
-                        query.addBindValue(valStr);
-                    }
+                    query.addBindValue(row[col].toString());
                 }
-
-
                 if (!query.exec()) {
-                    logMessage("Ошибка в строке " + QString::number(i) + ": " + query.lastError().text());
-                    success = false;
+                    ok = false;
+                    logMessage("Ошибка SQL: " + query.lastError().text());
                     break;
                 }
             }
 
-            if (success && db.commit()) {
+            if (ok && db.commit()) {
                 QByteArray block;
                 QDataStream out(&block, QIODevice::WriteOnly);
                 out.setVersion(QDataStream::Qt_5_15);
-                out << QByteArray("OK");
-                m_clientSocket->write(block);
-                logMessage("Транзакция завершена. Успешно сохранено строк: " + QString::number(dataArray.size()));
+                out << (int)MsgOk;
+                socket->write(block);
+                socket->flush();
+                logMessage("Данные успешно сохранены в " + tableName);
             } else {
                 db.rollback();
-                logMessage("Транзакция отменена из-за ошибок");
+                logMessage("Ошибка: Транзакция БД отменена");
             }
         }
+        else if (type == MsgExport) {
+            logMessage("Запрос экспорта: " + tableName);
 
-        if (root["type"].toString() == "EXPORT") {
-            QString tableName = root["table"].toString();
-            logMessage("Экспорт таблицы: " + tableName);
-
-            // 1. Получаем список колонок
             QStringList columns;
             QSqlQuery colQuery(db);
-            // ВАЖНО: имя таблицы в базе может быть в нижнем регистре
             colQuery.prepare("SELECT column_name FROM information_schema.columns "
-                             "WHERE table_name = :table ORDER BY ordinal_position");
-            colQuery.bindValue(":table", tableName.toLower()); // Попробуем привести к нижнему регистру
+                             "WHERE table_name = :t ORDER BY ordinal_position");
+            colQuery.bindValue(":t", tableName.toLower());
 
             if (colQuery.exec()) {
-                while (colQuery.next()) {
-                    columns << colQuery.value(0).toString();
-                }
+                while (colQuery.next()) columns << colQuery.value(0).toString();
             }
 
             if (columns.isEmpty()) {
-                logMessage("Ошибка: Колонки для " + tableName + " не найдены в метаданных.");
+                logMessage("Ошибка: Колонки таблицы " + tableName + " не найдены");
                 continue;
             }
 
-            logMessage("Найдено колонок: " + QString::number(columns.size()));
-
-            // 2. Формируем CSV
             QString csvContent = columns.join(";") + "\n";
             QSqlQuery dataQuery(db);
+
             if (dataQuery.exec(QString("SELECT * FROM \"%1\"").arg(tableName))) {
-                int rowCount = 0;
+                int count = 0;
                 while (dataQuery.next()) {
                     QStringList row;
                     for (int i = 0; i < columns.size(); ++i) {
                         row << dataQuery.value(i).toString();
                     }
                     csvContent += row.join(";") + "\n";
-                    rowCount++;
+                    count++;
                 }
 
-                // 3. Отправка
                 QByteArray block;
                 QDataStream out(&block, QIODevice::WriteOnly);
                 out.setVersion(QDataStream::Qt_5_15);
-
-                // Отправляем маркер типа и данные
-                out << QByteArray("CSV_DATA");
+                out << (int)MsgCsvData;
                 out << csvContent.toUtf8();
 
-                m_clientSocket->write(block);
-                logMessage("Экспорт завершен. Отправлено строк: " + QString::number(rowCount));
+                socket->write(block);
+                socket->flush();
+                logMessage("Экспорт выполнен. Отправлено строк: " + QString::number(count));
             } else {
                 logMessage("Ошибка SELECT: " + dataQuery.lastError().text());
             }
         }
-
     }
 }
+
 
 
 void DBWriter::logMessage(const QString &msg) {
@@ -319,3 +316,4 @@ void DBWriter::initTableRegistry()
         reg.createIfNotExists();
     };
 }
+
